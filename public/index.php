@@ -10,6 +10,9 @@ use Slop\Response;
 
 $app = new App();
 
+// Load config (config/app.php etc.)
+$app->loadConfig(dirname(__DIR__) . '/config');
+
 // Load routes
 require dirname(__DIR__) . '/routes/web.php';
 

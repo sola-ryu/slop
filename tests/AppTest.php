@@ -78,7 +78,7 @@ class AppTest extends TestCase
         $this->assertTrue($body['slop']);
     }
 
-    public function testHandlerExceptionIs500(): void
+    public function testHandlerExceptionIs500WithoutLeakInProduction(): void
     {
         $app = new App();
         $app->get('/boom', function () {
@@ -88,8 +88,37 @@ class AppTest extends TestCase
         $res = $app->dispatch($this->request('GET', '/boom'));
         $this->assertSame(500, $res->status());
         $body = json_decode($res->body(), true);
-        $this->assertSame('kaboom', $body['message']);
+        $this->assertSame('Internal Server Error', $body['error']);
+        $this->assertArrayNotHasKey('message', $body);
         $this->assertTrue($body['slop']);
+    }
+
+    public function testDebugModeIncludesExceptionDetails(): void
+    {
+        $app = new App();
+        $app->config()->set('debug', true);
+        $app->get('/boom', function () {
+            throw new \RuntimeException('kaboom');
+        });
+
+        $res = $app->dispatch($this->request('GET', '/boom'));
+        $body = json_decode($res->body(), true);
+        $this->assertSame('kaboom', $body['message']);
+        $this->assertSame('RuntimeException', $body['exception']);
+        $this->assertArrayHasKey('trace', $body);
+    }
+
+    public function testHttpExceptionRendersOwnStatus(): void
+    {
+        $app = new App();
+        $app->get('/forbidden', function () {
+            throw new \Slop\HttpException('Nope', 403);
+        });
+
+        $res = $app->dispatch($this->request('GET', '/forbidden'));
+        $this->assertSame(403, $res->status());
+        $body = json_decode($res->body(), true);
+        $this->assertSame('Nope', $body['error']);
     }
 
     public function testGroupPrefixesRoutes(): void

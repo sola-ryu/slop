@@ -7,11 +7,13 @@ namespace Slop;
 class App
 {
     private Router $router;
+    private Config $config;
     private string $prefix = '';
 
     public function __construct()
     {
         $this->router = new Router();
+        $this->config = new Config();
     }
 
     public function get(string $path, callable $handler, ?string $name = null): Route
@@ -60,6 +62,18 @@ class App
     public function url(string $name, array $params = []): string
     {
         return $this->router->url($name, $params);
+    }
+
+    /** Load config files from a directory or a single file. */
+    public function loadConfig(string $path): self
+    {
+        $this->config->load($path);
+        return $this;
+    }
+
+    public function config(): Config
+    {
+        return $this->config;
     }
 
     public function run(Request $request): void
@@ -117,15 +131,28 @@ class App
     }
 
     /**
-     * Seam for Phase 1 (configurable error handling / debug mode): right
-     * now every exception is an opaque JSON 500.
+     * HttpExceptions render with their own status; anything else is a 500.
+     * With config debug=true the 500 carries message, file and trace;
+     * in production it stays generic.
      */
     private function renderException(\Throwable $e): Response
     {
-        return Response::json([
+        if ($e instanceof HttpException) {
+            return Response::json(['error' => $e->getMessage(), 'slop' => true], $e->status());
+        }
+
+        $payload = [
             'error' => 'Internal Server Error',
-            'message' => $e->getMessage(),
             'slop' => true,
-        ], 500);
+        ];
+
+        if ($this->config->get('debug', false)) {
+            $payload['message'] = $e->getMessage();
+            $payload['exception'] = $e::class;
+            $payload['file'] = $e->getFile() . ':' . $e->getLine();
+            $payload['trace'] = $e->getTraceAsString();
+        }
+
+        return Response::json($payload, 500);
     }
 }
