@@ -6,21 +6,23 @@ namespace Slop;
 
 /**
  * A single registered route: the HTTP methods it answers, its normalized
- * path pattern, and the handler to invoke. Pattern matching lives here so
- * Phase 1 additions (constraints, named routes) attach to the route, not
- * the router.
+ * path pattern, the handler to invoke, and an optional name for URL
+ * generation. Pattern matching lives here so route features attach to the
+ * route, not the router.
  */
 class Route
 {
     /**
-     * @param string[]                $methods Uppercase HTTP methods, e.g. ['GET'].
-     * @param string                  $pattern Normalized path, e.g. '/users/{id}'.
-     * @param callable                $handler Invoked as ($request, ...$params).
+     * @param string[]     $methods Uppercase HTTP methods, e.g. ['GET'].
+     * @param string       $pattern Normalized path, e.g. '/users/{id}' or '/files/{...}'.
+     * @param callable     $handler Invoked as ($request, ...$params).
+     * @param string|null  $name    Optional name for $app->url() generation.
      */
     public function __construct(
         public readonly array $methods,
         public readonly string $pattern,
         public readonly mixed $handler,
+        public readonly ?string $name = null,
     ) {}
 
     public function allows(string $method): bool
@@ -36,7 +38,10 @@ class Route
     /**
      * Match an already-normalized path against this route's pattern.
      *
-     * @param string $path Normalized request path.
+     * Placeholders: {name} matches one segment, {name:regex} matches one
+     * segment against a constraint, {...} as the final part matches one
+     * or more remaining segments (the tail, under the '...' param).
+     *
      * @return array<string, string>|null {param: value}, or null if no match.
      */
     public function match(string $path): ?array
@@ -44,14 +49,44 @@ class Route
         $routeParts = explode('/', trim($this->pattern, '/'));
         $pathParts = explode('/', trim($path, '/'));
 
+        if (end($routeParts) === '{...}') {
+            $prefixCount = count($routeParts) - 1;
+            if (count($pathParts) <= $prefixCount) {
+                return null;
+            }
+            $params = $this->matchSegments($routeParts, $pathParts, $prefixCount);
+            if ($params === null) {
+                return null;
+            }
+            $params['...'] = implode('/', array_slice($pathParts, $prefixCount));
+            return $params;
+        }
+
         if (count($routeParts) !== count($pathParts)) {
             return null;
         }
 
+        return $this->matchSegments($routeParts, $pathParts, count($routeParts));
+    }
+
+    /**
+     * @param string[] $routeParts Route pattern segments.
+     * @param string[] $pathParts  Request path segments.
+     * @param int      $count      How many leading segments to compare.
+     * @return array<string, string>|null
+     */
+    private function matchSegments(array $routeParts, array $pathParts, int $count): ?array
+    {
         $params = [];
 
-        foreach ($routeParts as $i => $part) {
-            if (preg_match('/^\{([a-zA-Z_][a-zA-Z0-9_]*)\}$/', $part, $m)) {
+        for ($i = 0; $i < $count; $i++) {
+            $part = $routeParts[$i];
+            if (preg_match('/^\{([a-zA-Z_][a-zA-Z0-9_]*)(?::([^}]+))?\}$/', $part, $m)) {
+                $constraint = $m[2] ?? '[^/]+';
+                // '~' delimiter: constraints commonly contain '/' (e.g. [^/]+).
+                if (!preg_match('~^(' . $constraint . ')$~', $pathParts[$i])) {
+                    return null;
+                }
                 $params[$m[1]] = $pathParts[$i];
             } elseif ($part !== $pathParts[$i]) {
                 return null;

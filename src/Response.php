@@ -53,6 +53,13 @@ class Response
         return $clone;
     }
 
+    public function withoutBody(): self
+    {
+        $clone = clone $this;
+        $clone->body = '';
+        return $clone;
+    }
+
     public function status(): int
     {
         return $this->status;

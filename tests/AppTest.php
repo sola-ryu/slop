@@ -91,4 +91,57 @@ class AppTest extends TestCase
         $this->assertSame('kaboom', $body['message']);
         $this->assertTrue($body['slop']);
     }
+
+    public function testGroupPrefixesRoutes(): void
+    {
+        $app = new App();
+        $app->group('/api', function (App $app) {
+            $app->get('/users', fn () => ['ok' => true]);
+            $app->group('/v1', function (App $app) {
+                $app->get('/ping', fn () => 'pong');
+            });
+        });
+
+        $this->assertSame(200, $app->dispatch($this->request('GET', '/api/users'))->status());
+        $this->assertSame(200, $app->dispatch($this->request('GET', '/api/v1/ping'))->status());
+        $this->assertSame(404, $app->dispatch($this->request('GET', '/users'))->status());
+    }
+
+    public function testNamedRouteUrlGeneration(): void
+    {
+        $app = new App();
+        $app->get('/hello/{name}', fn () => 'x', 'hello');
+
+        $this->assertSame('/hello/World', $app->url('hello', ['name' => 'World']));
+    }
+
+    public function testMethodNotAllowed(): void
+    {
+        $app = new App();
+        $app->get('/x', fn () => 'x');
+
+        $res = $app->dispatch($this->request('POST', '/x'));
+        $this->assertSame(405, $res->status());
+        $this->assertSame('GET', $res->header('Allow'));
+    }
+
+    public function testHeadFallsBackToGetWithoutBody(): void
+    {
+        $app = new App();
+        $app->get('/x', fn () => 'hello');
+
+        $res = $app->dispatch($this->request('HEAD', '/x'));
+        $this->assertSame(200, $res->status());
+        $this->assertSame('', $res->body());
+        $this->assertStringContainsString('text/html', (string) $res->header('Content-Type'));
+    }
+
+    public function testWildcardRouteReceivesTail(): void
+    {
+        $app = new App();
+        $app->get('/files/{...}', fn (Request $request, string $tail) => ['tail' => $tail]);
+
+        $res = $app->dispatch($this->request('GET', '/files/a/b.txt'));
+        $this->assertSame(['tail' => 'a/b.txt'], json_decode($res->body(), true));
+    }
 }

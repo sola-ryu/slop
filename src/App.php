@@ -7,40 +7,59 @@ namespace Slop;
 class App
 {
     private Router $router;
+    private string $prefix = '';
 
     public function __construct()
     {
         $this->router = new Router();
     }
 
-    public function get(string $path, callable $handler): self
+    public function get(string $path, callable $handler, ?string $name = null): Route
     {
-        $this->router->add('GET', $path, $handler);
+        return $this->router->add('GET', $this->prefix . $path, $handler, $name);
+    }
+
+    public function post(string $path, callable $handler, ?string $name = null): Route
+    {
+        return $this->router->add('POST', $this->prefix . $path, $handler, $name);
+    }
+
+    public function put(string $path, callable $handler, ?string $name = null): Route
+    {
+        return $this->router->add('PUT', $this->prefix . $path, $handler, $name);
+    }
+
+    public function delete(string $path, callable $handler, ?string $name = null): Route
+    {
+        return $this->router->add('DELETE', $this->prefix . $path, $handler, $name);
+    }
+
+    public function any(string $path, callable $handler, ?string $name = null): Route
+    {
+        return $this->router->add(['GET', 'POST', 'PUT', 'DELETE', 'PATCH'], $this->prefix . $path, $handler, $name);
+    }
+
+    /**
+     * Register routes under a shared path prefix. The callback receives the
+     * app; groups may nest.
+     */
+    public function group(string $prefix, callable $routes): self
+    {
+        $outer = $this->prefix;
+        $this->prefix = $outer . $prefix;
+        $routes($this);
+        $this->prefix = $outer;
         return $this;
     }
 
-    public function post(string $path, callable $handler): self
+    /**
+     * Build a URL for a named route, e.g. $app->url('user.show', ['id' => 5]).
+     *
+     * @param array<string, string|int|array<string>> $params
+     */
+    public function url(string $name, array $params = []): string
     {
-        $this->router->add('POST', $path, $handler);
-        return $this;
-    }
-
-    public function put(string $path, callable $handler): self
-    {
-        $this->router->add('PUT', $path, $handler);
-        return $this;
-    }
-
-    public function delete(string $path, callable $handler): self
-    {
-        $this->router->add('DELETE', $path, $handler);
-        return $this;
-    }
-
-    public function any(string $path, callable $handler): self
-    {
-        $this->router->add(['GET', 'POST', 'PUT', 'DELETE', 'PATCH'], $path, $handler);
-        return $this;
+        return $this->router->url($name, $params);
     }
 
     public function run(Request $request): void
@@ -57,15 +76,29 @@ class App
         $match = $this->router->match($request->method(), $request->path());
 
         if ($match === null) {
+            $allowed = $this->router->allowedMethods($request->path());
+            if ($allowed !== []) {
+                return Response::json(['error' => 'Method Not Allowed', 'slop' => true], 405)
+                    ->withHeader('Allow', implode(', ', $allowed));
+            }
             return Response::json(['error' => 'Not Found', 'slop' => true], 404);
         }
 
         try {
-            $result = ($match['route']->handler)($request, ...$match['params']);
-            return $this->toResponse($result);
+            // Params are positional; array_values keeps the wildcard '...' key
+            // from becoming a named argument.
+            $result = ($match['route']->handler)($request, ...array_values($match['params']));
+            $response = $this->toResponse($result);
         } catch (\Throwable $e) {
-            return $this->renderException($e);
+            $response = $this->renderException($e);
         }
+
+        // HEAD responses carry headers only, never a body.
+        if ($request->method() === 'HEAD') {
+            $response = $response->withoutBody();
+        }
+
+        return $response;
     }
 
     /**
