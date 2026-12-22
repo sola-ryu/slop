@@ -38,11 +38,15 @@ $app->post('/submit', function ($request) {
 
 ## Features
 
-- Tiny core (4 classes)
-- Method + path routing with `{params}`
+- Tiny core (7 classes)
+- Method + path routing with `{params}`, `{param:\d+}` constraints, and `{...}` wildcard tails
+- Route groups with shared prefixes, named routes + `$app->url()` generation
 - JSON / HTML / text responses
-- Automatic JSON body parsing
-- Zero dependencies
+- Automatic JSON body parsing; file uploads, cookies, raw body, `_method` override
+- Config loading (PHP / JSON / INI) with dot-notation access
+- `HttpException` mapping + debug mode (generic 500s in production)
+- 405 with `Allow` header, HEAD handled as bodyless GET
+- Zero runtime dependencies
 
 ## Philosophy
 

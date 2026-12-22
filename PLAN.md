@@ -34,7 +34,7 @@ middleware, no config, no views, no DB.
 | `Debug` (Tracy-style bar) | Debug page/exception renderer | 6 |
 | i18n language files | Deferred — decide at Phase 5 | — |
 
-## Phase 1 — Foundations (router gaps, config, errors)
+## Phase 1 — Foundations ✅ (router gaps, config, errors)
 
 - **Router**: route groups with shared prefix (`$app->group('/api', ...)`),
   named routes + URL generation, `{name}` constraints (`{id:\d+}`),

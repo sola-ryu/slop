@@ -13,6 +13,9 @@ class Request
         private array $body = [],
         private array $headers = [],
         private array $server = [],
+        private array $files = [],
+        private array $cookies = [],
+        private string $rawBody = '',
     ) {}
 
     public static function fromGlobals(): self
@@ -29,16 +32,22 @@ class Request
             }
         }
 
+        $raw = file_get_contents('php://input') ?: '';
+
         $body = [];
         $contentType = $_SERVER['CONTENT_TYPE'] ?? '';
         if (str_contains($contentType, 'application/json')) {
-            $raw = file_get_contents('php://input');
-            $decoded = json_decode($raw ?: '', true);
+            $decoded = json_decode($raw, true);
             if (is_array($decoded)) {
                 $body = $decoded;
             }
         } else {
             $body = $_POST;
+        }
+
+        // HTML forms can only POST; honor the _method field as an override.
+        if ($method === 'POST' && isset($body['_method']) && is_string($body['_method'])) {
+            $method = strtoupper($body['_method']);
         }
 
         return new self(
@@ -48,6 +57,9 @@ class Request
             body: $body,
             headers: $headers,
             server: $_SERVER,
+            files: $_FILES,
+            cookies: $_COOKIE,
+            rawBody: $raw,
         );
     }
 
@@ -91,5 +103,28 @@ class Request
     public function all(): array
     {
         return array_merge($this->query, $this->body);
+    }
+
+    /** @return array<string, mixed> Raw $_FILES entries. */
+    public function files(): array
+    {
+        return $this->files;
+    }
+
+    /** @return array<string, mixed>|null Raw $_FILES entry for one field. */
+    public function file(string $name, mixed $default = null): mixed
+    {
+        return $this->files[$name] ?? $default;
+    }
+
+    public function cookie(string $name, mixed $default = null): mixed
+    {
+        return $this->cookies[$name] ?? $default;
+    }
+
+    /** The raw request body (empty for multipart uploads). */
+    public function rawBody(): string
+    {
+        return $this->rawBody;
     }
 }
