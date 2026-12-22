@@ -1,0 +1,100 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Slop\Tests;
+
+use PHPUnit\Framework\TestCase;
+use Slop\Router;
+
+class RouterTest extends TestCase
+{
+    private function router(): Router
+    {
+        return new Router();
+    }
+
+    public function testExactMatch(): void
+    {
+        $router = $this->router();
+        $router->add('GET', '/', fn () => 'root');
+
+        $match = $router->match('GET', '/');
+        $this->assertNotNull($match);
+        $this->assertSame([], $match['params']);
+        $this->assertSame('/', $match['route']->pattern);
+    }
+
+    public function testTrailingSlashIsNormalized(): void
+    {
+        $router = $this->router();
+        $router->add('GET', '/users', fn () => 'x');
+
+        $this->assertNotNull($router->match('GET', '/users/'));
+        $this->assertNotNull($router->match('GET', 'users'));
+    }
+
+    public function testParamRouteExtractsParams(): void
+    {
+        $router = $this->router();
+        $router->add('GET', '/users/{id}', fn () => 'x');
+
+        $match = $router->match('GET', '/users/42');
+        $this->assertNotNull($match);
+        $this->assertSame(['id' => '42'], $match['params']);
+    }
+
+    public function testParamRouteRequiresSameSegmentCount(): void
+    {
+        $router = $this->router();
+        $router->add('GET', '/users/{id}', fn () => 'x');
+
+        $this->assertNull($router->match('GET', '/users/42/posts'));
+        $this->assertNull($router->match('GET', '/users'));
+    }
+
+    public function testMethodMismatchDoesNotMatch(): void
+    {
+        $router = $this->router();
+        $router->add('GET', '/x', fn () => 'x');
+
+        $this->assertNull($router->match('POST', '/x'));
+    }
+
+    public function testMultiMethodRoute(): void
+    {
+        $router = $this->router();
+        $router->add(['GET', 'POST'], '/x', fn () => 'x');
+
+        $this->assertNotNull($router->match('GET', '/x'));
+        $this->assertNotNull($router->match('POST', '/x'));
+        $this->assertNull($router->match('DELETE', '/x'));
+    }
+
+    public function testExactBeatsParamRegardlessOfRegistrationOrder(): void
+    {
+        $router = $this->router();
+        $router->add('GET', '/users/{id}', fn () => 'param');
+        $router->add('GET', '/users/admin', fn () => 'exact');
+
+        $match = $router->match('GET', '/users/admin');
+        $this->assertNotNull($match);
+        $this->assertSame('exact', ($match['route']->handler)());
+    }
+
+    public function testParamRoutesMatchInRegistrationOrder(): void
+    {
+        $router = $this->router();
+        $router->add('GET', '/users/{id}', fn () => 'first');
+        $router->add('GET', '/users/{name}', fn () => 'second');
+
+        $match = $router->match('GET', '/users/1');
+        $this->assertNotNull($match);
+        $this->assertSame('first', ($match['route']->handler)());
+    }
+
+    public function testUnknownPathDoesNotMatch(): void
+    {
+        $this->assertNull($this->router()->match('GET', '/nothing'));
+    }
+}

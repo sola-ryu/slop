@@ -53,6 +53,26 @@ class Response
         return $clone;
     }
 
+    public function status(): int
+    {
+        return $this->status;
+    }
+
+    public function body(): string
+    {
+        return $this->body;
+    }
+
+    public function header(string $name, mixed $default = null): mixed
+    {
+        foreach ($this->headers as $k => $v) {
+            if (strcasecmp($k, $name) === 0) {
+                return $v;
+            }
+        }
+        return $default;
+    }
+
     public function send(): void
     {
         http_response_code($this->status);

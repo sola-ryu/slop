@@ -4,45 +4,58 @@ declare(strict_types=1);
 
 namespace Slop;
 
+/**
+ * Registry of routes. Exact (param-free) routes are kept in a per-method map
+ * for O(1) lookup; parameterized routes are scanned in registration order.
+ * Exact matches always win over parameterized ones, regardless of the order
+ * they were registered in.
+ */
 class Router
 {
-    /** @var array<string, array<string, callable>> */
-    private array $routes = [];
+    /** @var array<string, array<string, Route>> Exact routes, by METHOD then path. */
+    private array $exact = [];
 
-    public function add(string $method, string $path, callable $handler): void
+    /** @var Route[] Parameterized routes, in registration order. */
+    private array $patterns = [];
+
+    /**
+     * @param string|string[] $methods HTTP method(s), e.g. 'GET' or ['GET', 'POST'].
+     */
+    public function add(string|array $methods, string $path, callable $handler): Route
     {
-        $method = strtoupper($method);
-        $this->routes[$method][$this->normalize($path)] = $handler;
+        $methods = array_map('strtoupper', (array) $methods);
+        $route = new Route($methods, $this->normalize($path), $handler);
+
+        if ($route->hasParams()) {
+            $this->patterns[] = $route;
+        } else {
+            foreach ($methods as $method) {
+                $this->exact[$method][$route->pattern] = $route;
+            }
+        }
+
+        return $route;
     }
 
     /**
-     * @return array{handler: callable, params: array<string, string>}|null
+     * @return array{route: Route, params: array<string, string>}|null
      */
     public function match(string $method, string $path): ?array
     {
         $method = strtoupper($method);
         $path = $this->normalize($path);
 
-        if (!isset($this->routes[$method])) {
-            return null;
+        if (isset($this->exact[$method][$path])) {
+            return ['route' => $this->exact[$method][$path], 'params' => []];
         }
 
-        // Exact match first
-        if (isset($this->routes[$method][$path])) {
-            return [
-                'handler' => $this->routes[$method][$path],
-                'params' => [],
-            ];
-        }
-
-        // Parameterized routes: /users/{id}
-        foreach ($this->routes[$method] as $routePath => $handler) {
-            $params = $this->matchParams($routePath, $path);
+        foreach ($this->patterns as $route) {
+            if (!$route->allows($method)) {
+                continue;
+            }
+            $params = $route->match($path);
             if ($params !== null) {
-                return [
-                    'handler' => $handler,
-                    'params' => $params,
-                ];
+                return ['route' => $route, 'params' => $params];
             }
         }
 
@@ -53,30 +66,5 @@ class Router
     {
         $path = '/' . trim($path, '/');
         return $path === '/' ? '/' : rtrim($path, '/');
-    }
-
-    /**
-     * @return array<string, string>|null
-     */
-    private function matchParams(string $route, string $path): ?array
-    {
-        $routeParts = explode('/', trim($route, '/'));
-        $pathParts = explode('/', trim($path, '/'));
-
-        if (count($routeParts) !== count($pathParts)) {
-            return null;
-        }
-
-        $params = [];
-
-        foreach ($routeParts as $i => $part) {
-            if (preg_match('/^\{([a-zA-Z_][a-zA-Z0-9_]*)\}$/', $part, $m)) {
-                $params[$m[1]] = $pathParts[$i];
-            } elseif ($part !== $pathParts[$i]) {
-                return null;
-            }
-        }
-
-        return $params;
     }
 }
