@@ -63,7 +63,7 @@ middleware, no config, no views, no DB.
 - **Session**: `Session` wrapper over `$_SESSION` — get/set/flash/remove,
   id regeneration, started lazily.
 
-## Phase 3 — Views
+## Phase 3 — Views ✅
 
 - **View**: native PHP templates in `views/` with a layout wrapper
   (`{{ layout }}`-free: a `render($template, $data, $layout)` call, or a

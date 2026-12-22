@@ -13,6 +13,9 @@ $app = new App();
 // Load config (config/app.php etc.)
 $app->loadConfig(dirname(__DIR__) . '/config');
 
+// Templates live in views/
+$app->setViewPath(dirname(__DIR__) . '/views');
+
 // Load routes
 require dirname(__DIR__) . '/routes/web.php';
 

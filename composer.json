@@ -9,7 +9,10 @@
     "autoload": {
         "psr-4": {
             "Slop\\": "src/"
-        }
+        },
+        "files": [
+            "src/helpers.php"
+        ]
     },
     "autoload-dev": {
         "psr-4": {

@@ -49,17 +49,26 @@ $app->get('/users', [UserController::class, 'index']);
 
 // Services
 $app->container()->set('db', fn ($c) => new Db($c->get('config')->get('db.dsn')));
+
+// Views: templates in views/, optional layout, e() escapes output
+$app->setViewPath(__DIR__ . '/../views');
+
+$app->get('/', fn () => $app->view('home', ['name' => 'World'], 'layouts/main'));
+
+// views/home.php:
+// <p>Hello, <?= e($name) ?>!</p>
 ```
 
 ## Features
 
-- Tiny core (9 classes)
+- Tiny core (10 classes)
 - Method + path routing with `{params}`, `{param:\d+}` constraints, and `{...}` wildcard tails
 - Route groups with shared prefixes, named routes + `$app->url()` generation
 - Middleware: global (`$app->addMiddleware`) and per-route (`$route->addMiddleware`)
 - Controllers: `[UserController::class, 'index']` handlers, container-injected when needed
 - Service container (`$app->container()`) with lazy factories
 - Sessions with flash messages, started lazily
+- Native PHP views with layouts, partials, and `e()` escaping
 - JSON / HTML / text responses
 - Automatic JSON body parsing; file uploads, cookies, raw body, `_method` override
 - Config loading (PHP / JSON / INI) with dot-notation access

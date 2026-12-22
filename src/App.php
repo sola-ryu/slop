@@ -9,6 +9,7 @@ class App
     private Router $router;
     private Config $config;
     private ?Container $container = null;
+    private ?string $viewPath = null;
 
     /** @var callable[] Global middleware, in add order (first = outermost). */
     private array $middleware = [];
@@ -105,6 +106,27 @@ class App
     {
         $this->middleware[] = $middleware;
         return $this;
+    }
+
+    /** Set the directory templates are rendered from. */
+    public function setViewPath(string $path): self
+    {
+        $this->viewPath = rtrim($path, '/');
+        return $this;
+    }
+
+    /**
+     * Build a lazy View result. Handlers return it; toResponse() renders it.
+     *
+     * @param array<string, mixed> $data
+     */
+    public function view(string $template, array $data = [], ?string $layout = null): View
+    {
+        if ($this->viewPath === null) {
+            throw new \RuntimeException('View path not set — call $app->setViewPath() first');
+        }
+
+        return new View($this->viewPath, $template, $data, $layout);
     }
 
     public function run(Request $request): void
@@ -205,13 +227,15 @@ class App
     }
 
     /**
-     * Convert a handler's return value into a Response. Seam for Phase 3
-     * (views): a View result will join the branches here.
+     * Convert a handler's return value into a Response.
      */
     private function toResponse(mixed $result): Response
     {
         if ($result instanceof Response) {
             return $result;
+        }
+        if ($result instanceof View) {
+            return Response::html($result->render());
         }
         if (is_array($result) || is_object($result)) {
             return Response::json($result);
