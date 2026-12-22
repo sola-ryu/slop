@@ -57,11 +57,26 @@ $app->get('/', fn () => $app->view('home', ['name' => 'World'], 'layouts/main'))
 
 // views/home.php:
 // <p>Hello, <?= e($name) ?>!</p>
+
+// Data: thin PDO layer, register what your app needs
+$app->container()->set('db', fn ($c) => \Slop\Db::connect($c->get('config')->get('db.dsn')));
+
+$db = $app->container()->get('db');
+$users = $db->select('name')->from('users')->where('active = ?', 1)->orderBy('name')->get();
+$db->insert('users', ['name' => 'alan']);
+$db->tx(function ($db) {
+    $db->insert('logs', ['msg' => 'a']);
+    $db->update('users', ['seen' => 1], 'id = ?', [5]);
+});
+
+// Cache: array (default) or files
+$app->container()->set('cache', fn () => new \Slop\FileCache(__DIR__ . '/../storage/cache'));
+$app->container()->get('cache')->remember('users', 300, fn () => $db->select()->from('users')->get());
 ```
 
 ## Features
 
-- Tiny core (10 classes)
+- Tiny core (14 classes)
 - Method + path routing with `{params}`, `{param:\d+}` constraints, and `{...}` wildcard tails
 - Route groups with shared prefixes, named routes + `$app->url()` generation
 - Middleware: global (`$app->addMiddleware`) and per-route (`$route->addMiddleware`)
@@ -69,6 +84,8 @@ $app->get('/', fn () => $app->view('home', ['name' => 'World'], 'layouts/main'))
 - Service container (`$app->container()`) with lazy factories
 - Sessions with flash messages, started lazily
 - Native PHP views with layouts, partials, and `e()` escaping
+- Thin PDO layer: fluent SELECT builder, insert/update/delete, transactions (sqlite/mysql/pgsql)
+- Cache: in-memory or file-backed, TTLs, `remember()`
 - JSON / HTML / text responses
 - Automatic JSON body parsing; file uploads, cookies, raw body, `_method` override
 - Config loading (PHP / JSON / INI) with dot-notation access

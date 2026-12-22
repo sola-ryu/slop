@@ -73,7 +73,7 @@ middleware, no config, no views, no DB.
 - **Response integration**: handlers returning `View` or a string get sent
   through `Response::html`; partials via `$this->include()`.
 
-## Phase 4 — Data (DB + cache)
+## Phase 4 — Data ✅ (DB + cache)
 
 - **Db**: thin PDO wrapper — `select/insert/update/delete` query builder,
   prepared statements only, transactions (`$db->tx(fn)`), sqlite/mysql/pgsql
