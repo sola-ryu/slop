@@ -34,13 +34,32 @@ $app->get('/users/{id}', function ($request, string $id) {
 $app->post('/submit', function ($request) {
     return ['received' => $request->input()];
 });
+
+// Middleware: global or per-route
+$app->addMiddleware(function ($request, $next) {
+    $response = $next($request);
+    return $response->withHeader('X-Powered-By', 'slop');
+});
+
+$app->get('/admin', $handler)->addMiddleware($authMiddleware);
+
+// Controllers: fresh instance per request; constructor gets the container
+// when it has required parameters
+$app->get('/users', [UserController::class, 'index']);
+
+// Services
+$app->container()->set('db', fn ($c) => new Db($c->get('config')->get('db.dsn')));
 ```
 
 ## Features
 
-- Tiny core (7 classes)
+- Tiny core (9 classes)
 - Method + path routing with `{params}`, `{param:\d+}` constraints, and `{...}` wildcard tails
 - Route groups with shared prefixes, named routes + `$app->url()` generation
+- Middleware: global (`$app->addMiddleware`) and per-route (`$route->addMiddleware`)
+- Controllers: `[UserController::class, 'index']` handlers, container-injected when needed
+- Service container (`$app->container()`) with lazy factories
+- Sessions with flash messages, started lazily
 - JSON / HTML / text responses
 - Automatic JSON body parsing; file uploads, cookies, raw body, `_method` override
 - Config loading (PHP / JSON / INI) with dot-notation access

@@ -48,7 +48,7 @@ middleware, no config, no views, no DB.
 - **Request**: file uploads (`$_FILES`), raw body accessor, `_method`
   override for HTML forms, cookie read access.
 
-## Phase 2 — App architecture (middleware, controllers, container, sessions)
+## Phase 2 — App architecture ✅ (middleware, controllers, container, sessions)
 
 - **Middleware pipeline**: ordered callables wrapping the whole app or a
   single route; `$app->add($middleware)` global, `$route->middleware(...)`.

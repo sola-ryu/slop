@@ -15,7 +15,9 @@ class Route
     /**
      * @param string[]     $methods Uppercase HTTP methods, e.g. ['GET'].
      * @param string       $pattern Normalized path, e.g. '/users/{id}' or '/files/{...}'.
-     * @param callable     $handler Invoked as ($request, ...$params).
+     * @param callable|array $handler Invoked as ($request, ...$params). The
+     *                               [Class::class, 'method'] form is resolved
+     *                               per request (see App::resolveHandler).
      * @param string|null  $name    Optional name for $app->url() generation.
      */
     public function __construct(
@@ -24,6 +26,16 @@ class Route
         public readonly mixed $handler,
         public readonly ?string $name = null,
     ) {}
+
+    /** @var callable[] Per-route middleware, applied after all global middleware. */
+    public array $middleware = [];
+
+    /** Append per-route middleware: fn (Request $request, Closure $next): Response. */
+    public function addMiddleware(callable $middleware): self
+    {
+        $this->middleware[] = $middleware;
+        return $this;
+    }
 
     public function allows(string $method): bool
     {

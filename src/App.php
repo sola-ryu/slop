@@ -8,6 +8,11 @@ class App
 {
     private Router $router;
     private Config $config;
+    private ?Container $container = null;
+
+    /** @var callable[] Global middleware, in add order (first = outermost). */
+    private array $middleware = [];
+
     private string $prefix = '';
 
     public function __construct()
@@ -16,27 +21,27 @@ class App
         $this->config = new Config();
     }
 
-    public function get(string $path, callable $handler, ?string $name = null): Route
+    public function get(string $path, callable|array $handler, ?string $name = null): Route
     {
         return $this->router->add('GET', $this->prefix . $path, $handler, $name);
     }
 
-    public function post(string $path, callable $handler, ?string $name = null): Route
+    public function post(string $path, callable|array $handler, ?string $name = null): Route
     {
         return $this->router->add('POST', $this->prefix . $path, $handler, $name);
     }
 
-    public function put(string $path, callable $handler, ?string $name = null): Route
+    public function put(string $path, callable|array $handler, ?string $name = null): Route
     {
         return $this->router->add('PUT', $this->prefix . $path, $handler, $name);
     }
 
-    public function delete(string $path, callable $handler, ?string $name = null): Route
+    public function delete(string $path, callable|array $handler, ?string $name = null): Route
     {
         return $this->router->add('DELETE', $this->prefix . $path, $handler, $name);
     }
 
-    public function any(string $path, callable $handler, ?string $name = null): Route
+    public function any(string $path, callable|array $handler, ?string $name = null): Route
     {
         return $this->router->add(['GET', 'POST', 'PUT', 'DELETE', 'PATCH'], $this->prefix . $path, $handler, $name);
     }
@@ -76,33 +81,58 @@ class App
         return $this->config;
     }
 
+    /**
+     * The service registry. Seeded with 'app', 'config' and a lazy
+     * 'session'; register your own services here.
+     */
+    public function container(): Container
+    {
+        if ($this->container === null) {
+            $this->container = new Container();
+            $this->container
+                ->instance('app', $this)
+                ->instance('config', $this->config)
+                ->set('session', fn () => new Session());
+        }
+        return $this->container;
+    }
+
+    /**
+     * Register global middleware: fn (Request $request, Closure $next): Response.
+     * First added runs outermost. Runs for every request, including 404s.
+     */
+    public function addMiddleware(callable $middleware): self
+    {
+        $this->middleware[] = $middleware;
+        return $this;
+    }
+
     public function run(Request $request): void
     {
         $this->dispatch($request)->send();
     }
 
     /**
-     * Match and invoke a route, converting the result into a Response.
-     * The seam tests and future middleware hook into.
+     * Match and dispatch a request through the middleware pipeline.
+     * The seam tests and middleware hook into.
      */
     public function dispatch(Request $request): Response
     {
         $match = $this->router->match($request->method(), $request->path());
 
-        if ($match === null) {
-            $allowed = $this->router->allowedMethods($request->path());
-            if ($allowed !== []) {
-                return Response::json(['error' => 'Method Not Allowed', 'slop' => true], 405)
-                    ->withHeader('Allow', implode(', ', $allowed));
+        $layers = $this->middleware;
+        if ($match !== null) {
+            foreach ($match['route']->middleware as $middleware) {
+                $layers[] = $middleware;
             }
-            return Response::json(['error' => 'Not Found', 'slop' => true], 404);
         }
 
+        $core = $match === null
+            ? fn (Request $r): Response => $this->notFound($r)
+            : fn (Request $r): Response => $this->invokeRoute($match, $r);
+
         try {
-            // Params are positional; array_values keeps the wildcard '...' key
-            // from becoming a named argument.
-            $result = ($match['route']->handler)($request, ...array_values($match['params']));
-            $response = $this->toResponse($result);
+            $response = $this->pipeline($layers, $core)($request);
         } catch (\Throwable $e) {
             $response = $this->renderException($e);
         }
@@ -113,6 +143,65 @@ class App
         }
 
         return $response;
+    }
+
+    private function notFound(Request $request): Response
+    {
+        $allowed = $this->router->allowedMethods($request->path());
+        if ($allowed !== []) {
+            return Response::json(['error' => 'Method Not Allowed', 'slop' => true], 405)
+                ->withHeader('Allow', implode(', ', $allowed));
+        }
+        return Response::json(['error' => 'Not Found', 'slop' => true], 404);
+    }
+
+    private function invokeRoute(array $match, Request $request): Response
+    {
+        $handler = $this->resolveHandler($match['route']->handler);
+
+        // Params are positional; array_values keeps the wildcard '...' key
+        // from becoming a named argument.
+        $result = $handler($request, ...array_values($match['params']));
+        return $this->toResponse($result);
+    }
+
+    /**
+     * Resolve a handler to a callable. The [Class::class, 'method'] form
+     * builds a fresh controller per request; if its constructor takes
+     * required parameters, the container is passed as the single argument.
+     */
+    private function resolveHandler(mixed $handler): callable
+    {
+        if (is_array($handler) && is_string($handler[0]) && class_exists($handler[0])) {
+            [$class, $method] = $handler;
+            return fn (...$args) => $this->makeController($class)->$method(...$args);
+        }
+        return $handler;
+    }
+
+    private function makeController(string $class): object
+    {
+        $constructor = (new \ReflectionClass($class))->getConstructor();
+
+        if ($constructor !== null && $constructor->getNumberOfRequiredParameters() > 0) {
+            return new $class($this->container());
+        }
+        return new $class();
+    }
+
+    /**
+     * Onion composition: first layer added is outermost. Each layer is
+     * fn (Request $request, Closure $next): Response; $next returns a Response.
+     *
+     * @param callable[] $layers
+     */
+    private function pipeline(array $layers, callable $core): callable
+    {
+        return array_reduce(
+            array_reverse($layers),
+            fn (callable $next, callable $layer): \Closure => fn (Request $request): Response => $layer($request, $next),
+            $core,
+        );
     }
 
     /**

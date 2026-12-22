@@ -24,7 +24,7 @@ class Router
     /**
      * @param string|string[] $methods HTTP method(s), e.g. 'GET' or ['GET', 'POST'].
      */
-    public function add(string|array $methods, string $path, callable $handler, ?string $name = null): Route
+    public function add(string|array $methods, string $path, callable|array $handler, ?string $name = null): Route
     {
         $methods = array_map('strtoupper', (array) $methods);
         $route = new Route($methods, $this->normalize($path), $handler, $name);
