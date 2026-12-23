@@ -83,6 +83,13 @@ class App
         return $this;
     }
 
+    /** Load a dotenv file; its keys override anything loaded before. */
+    public function loadEnv(string $path): self
+    {
+        $this->config->loadEnv($path);
+        return $this;
+    }
+
     public function config(): Config
     {
         return $this->config;

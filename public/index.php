@@ -13,6 +13,12 @@ $app = new App();
 // Load config (config/app.php etc.)
 $app->loadConfig(dirname(__DIR__) . '/config');
 
+// .env overrides config when present (never committed)
+$envPath = dirname(__DIR__) . '/.env';
+if (is_file($envPath)) {
+    $app->loadEnv($envPath);
+}
+
 // Templates live in views/
 $app->setViewPath(dirname(__DIR__) . '/views');
 

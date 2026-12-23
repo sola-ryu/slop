@@ -7,9 +7,6 @@ being asked for, not by being imagined.
 
 ## Data
 
-- **Joins, groupBy, having** — the query builder is single-table; joins are
-  the first real gap a user will hit. `->join('posts', 'posts.user_id = users.id')`
-  keeps the current raw-SQL ethos.
 - **`paginate()`** — limit/offset and `count()` already exist; a small wrapper
   returning rows + total + page metadata is almost free.
 - **Migrations** — versioned schema files run through a CLI command; pairs
@@ -29,8 +26,6 @@ being asked for, not by being imagined.
 
 ## App plumbing
 
-- **`.env` loading** — Config already handles php/json/ini; dotenv is the
-  most-asked config source and parses in a dozen lines.
 - **`onException` hook** — a seam for error reporting (Sentry & friends)
   without touching `renderException` internals.
 - **Request-id / access-log middleware** — structured log line per request;

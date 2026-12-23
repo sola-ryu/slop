@@ -41,6 +41,63 @@ class Config
         return $this;
     }
 
+    /**
+     * Load a dotenv file: KEY=value lines, # comments, an optional export
+     * prefix, and optional quotes. Values are strings except 'true',
+     * 'false' and 'null', which cast to bool/null. Inline comments after
+     * unquoted values are stripped; quote the value to keep a '#'.
+     *
+     * @throws \RuntimeException When the file is missing.
+     */
+    public function loadEnv(string $path): self
+    {
+        if (!is_file($path)) {
+            throw new \RuntimeException("Env file not found: {$path}");
+        }
+
+        $lines = file($path, FILE_IGNORE_NEW_LINES | FILE_SKIP_EMPTY_LINES) ?: [];
+
+        foreach ($lines as $line) {
+            $line = trim($line);
+            if ($line === '' || str_starts_with($line, '#')) {
+                continue;
+            }
+            if (str_starts_with($line, 'export ')) {
+                $line = trim(substr($line, 7));
+            }
+
+            $pos = strpos($line, '=');
+            if ($pos === false) {
+                continue;
+            }
+
+            $key = trim(substr($line, 0, $pos));
+            $value = trim(substr($line, $pos + 1));
+            if ($key === '') {
+                continue;
+            }
+
+            $quoted = strlen($value) >= 2
+                && (($value[0] === '"' && str_ends_with($value, '"'))
+                    || ($value[0] === "'" && str_ends_with($value, "'")));
+
+            if ($quoted) {
+                $value = substr($value, 1, -1);
+            } else {
+                $value = (string) preg_replace('/\s+#.*$/', '', $value);
+            }
+
+            $this->items[$key] = match ($value) {
+                'true' => true,
+                'false' => false,
+                'null' => null,
+                default => $value,
+            };
+        }
+
+        return $this;
+    }
+
     /** Dot-notation get, e.g. $config->get('db.host', 'localhost'). */
     public function get(string $key, mixed $default = null): mixed
     {

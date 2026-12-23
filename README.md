@@ -14,6 +14,7 @@ A delightfully simple recursive microframework.
 
 ```bash
 composer install
+cp .env.example .env   # optional: per-deployment values (gitignored)
 composer serve
 # → http://localhost:8000
 
@@ -105,7 +106,7 @@ return Response::redirect('/dashboard')
 - Cookies (`Set-Cookie` with options), redirects, flash messages
 - JSON / HTML / text responses
 - Automatic JSON body parsing; file uploads, cookies, raw body, `_method` override
-- Config loading (PHP / JSON / INI) with dot-notation access
+- Config loading (PHP / JSON / INI / `.env`) with dot-notation access
 - `HttpException` mapping + debug mode: HTML exception page for browsers,
   JSON details for APIs; production 500s stay generic
 - 405 with `Allow` header, HEAD handled as bodyless GET

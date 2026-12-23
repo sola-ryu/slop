@@ -19,8 +19,11 @@ class ConfigTest extends TestCase
 
     protected function tearDown(): void
     {
-        foreach (glob($this->dir . '/*') ?: [] as $file) {
-            unlink($file);
+        // scandir, not glob: glob skips dotfiles like .env.
+        foreach (scandir($this->dir) ?: [] as $entry) {
+            if ($entry !== '.' && $entry !== '..') {
+                unlink($this->dir . '/' . $entry);
+            }
         }
         rmdir($this->dir);
     }
@@ -82,5 +85,60 @@ class ConfigTest extends TestCase
 
         $this->expectException(\RuntimeException::class);
         (new Config())->load($this->dir);
+    }
+
+    public function testLoadEnvParsesKeysCommentsQuotesAndExport(): void
+    {
+        file_put_contents($this->dir . '/.env', <<<'ENV'
+        # a comment
+        PLAIN=slop
+
+        QUOTED="hello world # not a comment"
+        SINGLE='single quoted'
+        export EXPORTED=yes
+        TRAILING=value # inline comment
+        NO_EQUALS_LINE_SKIPPED
+        ENV);
+
+        $config = new Config();
+        $config->loadEnv($this->dir . '/.env');
+
+        $this->assertSame('slop', $config->get('PLAIN'));
+        $this->assertSame('hello world # not a comment', $config->get('QUOTED'));
+        $this->assertSame('single quoted', $config->get('SINGLE'));
+        $this->assertSame('yes', $config->get('EXPORTED'));
+        $this->assertSame('value', $config->get('TRAILING'));
+        $this->assertNull($config->get('NO_EQUALS_LINE_SKIPPED'));
+    }
+
+    public function testLoadEnvCastsBooleansAndNull(): void
+    {
+        file_put_contents($this->dir . '/.env', "A=true\nB=false\nC=null\nD=42\n");
+
+        $config = new Config();
+        $config->loadEnv($this->dir . '/.env');
+
+        $this->assertTrue($config->get('A'));
+        $this->assertFalse($config->get('B'));
+        $this->assertNull($config->get('C'));
+        $this->assertSame('42', $config->get('D'), 'numbers stay strings');
+    }
+
+    public function testLoadEnvOverridesEarlierLoads(): void
+    {
+        file_put_contents($this->dir . '/app.php', "<?php return ['debug' => false];");
+        file_put_contents($this->dir . '/.env', "debug=true\n");
+
+        $config = new Config();
+        $config->load($this->dir . '/app.php');
+        $config->loadEnv($this->dir . '/.env');
+
+        $this->assertTrue($config->get('debug'));
+    }
+
+    public function testLoadEnvMissingThrows(): void
+    {
+        $this->expectException(\RuntimeException::class);
+        (new Config())->loadEnv($this->dir . '/.env');
     }
 }
