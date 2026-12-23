@@ -19,6 +19,9 @@ class QueryBuilder
     /** @var array<int, array{0: string, 1: array<int, mixed>}> */
     private array $wheres = [];
 
+    /** @var array<int, array{0: string, 1: string, 2: bool}> joins: table, ON condition, is-left. */
+    private array $joins = [];
+
     private ?string $order = null;
     private ?int $limit = null;
     private ?int $offset = null;
@@ -37,6 +40,20 @@ class QueryBuilder
     public function from(string $table): self
     {
         $this->table = $table;
+        return $this;
+    }
+
+    /** INNER JOIN. $on is a raw condition, e.g. 'posts.user_id = users.id'. */
+    public function join(string $table, string $on): self
+    {
+        $this->joins[] = [$table, $on, false];
+        return $this;
+    }
+
+    /** LEFT JOIN. $on is a raw condition, e.g. 'posts.user_id = users.id'. */
+    public function leftJoin(string $table, string $on): self
+    {
+        $this->joins[] = [$table, $on, true];
         return $this;
     }
 
@@ -105,6 +122,10 @@ class QueryBuilder
     private function sql(): string
     {
         $sql = 'SELECT ' . implode(', ', $this->columns) . ' FROM ' . $this->table;
+
+        foreach ($this->joins as [$table, $on, $isLeft]) {
+            $sql .= ($isLeft ? ' LEFT JOIN ' : ' INNER JOIN ') . $table . ' ON ' . $on;
+        }
 
         if ($this->wheres !== []) {
             $sql .= ' WHERE ' . implode(' AND ', array_map(

@@ -17,9 +17,15 @@ class DbTest extends TestCase
         $this->db->pdo()->exec(
             'CREATE TABLE users (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL, age INTEGER, active INTEGER DEFAULT 1)'
         );
+        $this->db->pdo()->exec(
+            'CREATE TABLE posts (id INTEGER PRIMARY KEY AUTOINCREMENT, user_id INTEGER, title TEXT NOT NULL)'
+        );
         $this->db->insert('users', ['name' => 'alan', 'age' => 40, 'active' => 1]);
         $this->db->insert('users', ['name' => 'brin', 'age' => 41, 'active' => 0]);
         $this->db->insert('users', ['name' => 'celia', 'age' => 42, 'active' => 1]);
+        $this->db->insert('posts', ['user_id' => 1, 'title' => 'first']);
+        $this->db->insert('posts', ['user_id' => 1, 'title' => 'second']);
+        $this->db->insert('posts', ['user_id' => 2, 'title' => 'third']);
     }
 
     public function testSelectWhereGet(): void
@@ -114,5 +120,57 @@ class DbTest extends TestCase
     {
         $this->expectException(\RuntimeException::class);
         $this->db->select()->get();
+    }
+
+    public function testJoin(): void
+    {
+        $rows = $this->db->select('users.name', 'posts.title')
+            ->from('users')
+            ->join('posts', 'posts.user_id = users.id')
+            ->orderBy('posts.id')
+            ->get();
+
+        $this->assertSame([
+            ['name' => 'alan', 'title' => 'first'],
+            ['name' => 'alan', 'title' => 'second'],
+            ['name' => 'brin', 'title' => 'third'],
+        ], $rows);
+    }
+
+    public function testLeftJoinKeepsRowsWithoutMatches(): void
+    {
+        $rows = $this->db->select('users.name', 'posts.title')
+            ->from('users')
+            ->leftJoin('posts', 'posts.user_id = users.id')
+            ->orderBy('users.id')
+            ->get();
+
+        // alan has 2 posts, brin 1, celia 0 → 4 rows; celia's title is null.
+        $this->assertCount(4, $rows);
+        $this->assertSame('celia', $rows[3]['name']);
+        $this->assertNull($rows[3]['title']);
+    }
+
+    public function testJoinCombinesWithWhere(): void
+    {
+        $rows = $this->db->select('users.name')
+            ->from('users')
+            ->join('posts', 'posts.user_id = users.id')
+            ->where('posts.title = ?', 'second')
+            ->get();
+
+        $this->assertSame([['name' => 'alan']], $rows);
+    }
+
+    public function testMultipleJoins(): void
+    {
+        $rows = $this->db->select('users.name', 'posts.title')
+            ->from('users')
+            ->join('posts', 'posts.user_id = users.id')
+            ->leftJoin('users AS u2', 'u2.id = posts.user_id')
+            ->where('posts.title = ?', 'third')
+            ->get();
+
+        $this->assertSame([['name' => 'brin', 'title' => 'third']], $rows);
     }
 }

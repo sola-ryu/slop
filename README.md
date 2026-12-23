@@ -63,6 +63,12 @@ $app->container()->set('db', fn ($c) => \Slop\Db::connect($c->get('config')->get
 
 $db = $app->container()->get('db');
 $users = $db->select('name')->from('users')->where('active = ?', 1)->orderBy('name')->get();
+
+$feed = $db->select('users.name', 'posts.title')
+    ->from('users')
+    ->join('posts', 'posts.user_id = users.id')
+    ->get();
+
 $db->insert('users', ['name' => 'alan']);
 $db->tx(function ($db) {
     $db->insert('logs', ['msg' => 'a']);
@@ -99,7 +105,7 @@ return Response::redirect('/dashboard')
 - Service container (`$app->container()`) with lazy factories
 - Sessions with flash messages, started lazily
 - Native PHP views with layouts, partials, and `e()` escaping
-- Thin PDO layer: fluent SELECT builder, insert/update/delete, transactions (sqlite/mysql/pgsql)
+- Thin PDO layer: fluent SELECT builder with joins, insert/update/delete, transactions (sqlite/mysql/pgsql)
 - Cache: in-memory or file-backed, TTLs, `remember()`
 - Request validation: rule strings (`required|email|min:18`) with error bags
 - Middleware toolkit: basic auth, session guard, CORS
