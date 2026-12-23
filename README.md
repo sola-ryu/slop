@@ -72,11 +72,26 @@ $db->tx(function ($db) {
 // Cache: array (default) or files
 $app->container()->set('cache', fn () => new \Slop\FileCache(__DIR__ . '/../storage/cache'));
 $app->container()->get('cache')->remember('users', 300, fn () => $db->select()->from('users')->get());
+
+// Validation: rule strings, clean error bags
+$errors = $app->validate($request, ['email' => 'required|email', 'age' => 'int|min:18']);
+if ($errors !== []) {
+    return Response::json(['errors' => $errors], 422);
+}
+
+// Middleware toolkit
+$app->addMiddleware(\Slop\Middleware::basicAuth('alan', 'secret'));
+$app->addMiddleware(\Slop\Middleware::sessionGuard($app->container()->get('session')));
+$app->addMiddleware(\Slop\Middleware::cors(['https://app.example']));
+
+// Cookies and redirects
+return Response::redirect('/dashboard')
+    ->withCookie('sid', $sessionId, ['httponly' => true, 'samesite' => 'Lax', 'max-age' => 3600]);
 ```
 
 ## Features
 
-- Tiny core (14 classes)
+- Tiny core (16 classes)
 - Method + path routing with `{params}`, `{param:\d+}` constraints, and `{...}` wildcard tails
 - Route groups with shared prefixes, named routes + `$app->url()` generation
 - Middleware: global (`$app->addMiddleware`) and per-route (`$route->addMiddleware`)
@@ -86,6 +101,9 @@ $app->container()->get('cache')->remember('users', 300, fn () => $db->select()->
 - Native PHP views with layouts, partials, and `e()` escaping
 - Thin PDO layer: fluent SELECT builder, insert/update/delete, transactions (sqlite/mysql/pgsql)
 - Cache: in-memory or file-backed, TTLs, `remember()`
+- Request validation: rule strings (`required|email|min:18`) with error bags
+- Middleware toolkit: basic auth, session guard, CORS
+- Cookies (`Set-Cookie` with options), redirects, flash messages
 - JSON / HTML / text responses
 - Automatic JSON body parsing; file uploads, cookies, raw body, `_method` override
 - Config loading (PHP / JSON / INI) with dot-notation access

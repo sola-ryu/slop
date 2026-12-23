@@ -39,6 +39,12 @@ class Response
         );
     }
 
+    /** Redirect to $url; 302 by default, pass 301 for a permanent move. */
+    public static function redirect(string $url, int $status = 302): self
+    {
+        return (new self('', $status))->withHeader('Location', $url);
+    }
+
     public function withHeader(string $name, string $value): self
     {
         $clone = clone $this;
@@ -80,12 +86,53 @@ class Response
         return $default;
     }
 
+    /**
+     * Append a Set-Cookie header. Options: expires (int timestamp), max-age,
+     * path, domain, secure, httponly, samesite. Multiple cookies accumulate.
+     */
+    public function withCookie(string $name, string $value, array $options = []): self
+    {
+        $parts = ["{$name}=" . urlencode($value)];
+
+        if (isset($options['expires'])) {
+            $parts[] = 'Expires=' . gmdate('D, d M Y H:i:s T', $options['expires']);
+        }
+        if (isset($options['max-age'])) {
+            $parts[] = 'Max-Age=' . $options['max-age'];
+        }
+        if (isset($options['path'])) {
+            $parts[] = 'Path=' . $options['path'];
+        }
+        if (isset($options['domain'])) {
+            $parts[] = 'Domain=' . $options['domain'];
+        }
+        if (!empty($options['secure'])) {
+            $parts[] = 'Secure';
+        }
+        if (!empty($options['httponly'])) {
+            $parts[] = 'HttpOnly';
+        }
+        if (isset($options['samesite'])) {
+            $parts[] = 'SameSite=' . $options['samesite'];
+        }
+
+        $clone = clone $this;
+        $existing = $clone->headers['Set-Cookie'] ?? null;
+        $cookie = implode('; ', $parts);
+        $clone->headers['Set-Cookie'] = $existing === null ? $cookie : [...(array) $existing, $cookie];
+
+        return $clone;
+    }
+
     public function send(): void
     {
         http_response_code($this->status);
 
         foreach ($this->headers as $name => $value) {
-            header("{$name}: {$value}");
+            // Values may be arrays (multiple Set-Cookie headers).
+            foreach ((array) $value as $headerValue) {
+                header("{$name}: {$headerValue}");
+            }
         }
 
         echo $this->body;

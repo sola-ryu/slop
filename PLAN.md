@@ -81,7 +81,7 @@ middleware, no config, no views, no DB.
 - **Cache**: `get/set/delete/remember` over an array or file store, with
   TTL. Memcached/APCu adapters only if someone asks.
 
-## Phase 5 — HTTP toolbox
+## Phase 5 — HTTP toolbox ✅
 
 - **Validation**: declarative rules on `Request` (`required`, `email`,
   `min`, `max`, `in`) returning a clean error bag — POPO/Validate parity.

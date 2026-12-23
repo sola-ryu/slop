@@ -83,6 +83,19 @@ class App
     }
 
     /**
+     * Validate request data (query + body) against rules like
+     * ['email' => 'required|email']. Returns a field => message error bag;
+     * empty when valid.
+     *
+     * @param array<string, string> $rules
+     * @return array<string, string>
+     */
+    public function validate(Request $request, array $rules): array
+    {
+        return Validator::validate($request->all(), $rules);
+    }
+
+    /**
      * The service registry. Seeded with 'app', 'config' and a lazy
      * 'session'; register your own services here.
      */

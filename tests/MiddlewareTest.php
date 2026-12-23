@@ -8,8 +8,10 @@ use PHPUnit\Framework\TestCase;
 use Slop\App;
 use Slop\Container;
 use Slop\HttpException;
+use Slop\Middleware;
 use Slop\Request;
 use Slop\Response;
+use Slop\Session;
 
 /** Fixtures for controller resolution tests. */
 class PlainController
@@ -33,9 +35,9 @@ class InjectedController
 
 class MiddlewareTest extends TestCase
 {
-    private function request(string $method = 'GET', string $path = '/'): Request
+    private function request(string $method = 'GET', string $path = '/', array $headers = []): Request
     {
-        return new Request($method, $path);
+        return new Request($method, $path, headers: $headers);
     }
 
     public function testGlobalMiddlewareRunsBeforeAndAfterHandler(): void
@@ -156,5 +158,73 @@ class MiddlewareTest extends TestCase
         $this->assertSame($app->config(), $container->get('config'));
         $this->assertInstanceOf(\Slop\Session::class, $container->get('session'));
         $this->assertSame($container->get('session'), $container->get('session'), 'session factory memoizes');
+    }
+
+    public function testBasicAuthMiddleware(): void
+    {
+        $app = new App();
+        $app->addMiddleware(Middleware::basicAuth('alan', 'slop'));
+        $app->get('/secret', fn () => 'open');
+
+        $ok = $app->dispatch($this->request('GET', '/secret', [
+            'Authorization' => 'Basic ' . base64_encode('alan:slop'),
+        ]));
+        $this->assertSame(200, $ok->status());
+        $this->assertSame('open', $ok->body());
+
+        $wrong = $app->dispatch($this->request('GET', '/secret', [
+            'Authorization' => 'Basic ' . base64_encode('alan:nope'),
+        ]));
+        $this->assertSame(401, $wrong->status());
+        $this->assertStringContainsString('Basic realm=', (string) $wrong->header('WWW-Authenticate'));
+
+        $none = $app->dispatch($this->request('GET', '/secret'));
+        $this->assertSame(401, $none->status());
+    }
+
+    public function testSessionGuardMiddleware(): void
+    {
+        $session = new Session('guard-test-' . uniqid());
+        $session->start();
+        $_SESSION = [];
+
+        $app = new App();
+        $app->addMiddleware(Middleware::sessionGuard($session, 'user'));
+        $app->get('/me', fn () => 'profile');
+
+        $anon = $app->dispatch($this->request('GET', '/me'));
+        $this->assertSame(401, $anon->status());
+
+        $session->set('user', 'alan');
+        $authed = $app->dispatch($this->request('GET', '/me'));
+        $this->assertSame(200, $authed->status());
+        $this->assertSame('profile', $authed->body());
+
+        $session->destroy();
+        $_SESSION = [];
+    }
+
+    public function testCorsPreflightAndSimpleRequest(): void
+    {
+        $app = new App();
+        $app->addMiddleware(Middleware::cors(['https://good.example']));
+        $app->get('/api/x', fn () => ['ok' => true]);
+
+        $preflight = $app->dispatch($this->request('OPTIONS', '/api/x', [
+            'Origin' => 'https://good.example',
+            'Access-Control-Request-Headers' => 'X-Foo',
+        ]));
+        $this->assertSame(204, $preflight->status());
+        $this->assertSame('https://good.example', $preflight->header('Access-Control-Allow-Origin'));
+        $this->assertStringContainsString('GET', (string) $preflight->header('Access-Control-Allow-Methods'));
+        $this->assertSame('X-Foo', $preflight->header('Access-Control-Allow-Headers'));
+
+        $simple = $app->dispatch($this->request('GET', '/api/x', ['Origin' => 'https://good.example']));
+        $this->assertSame(200, $simple->status());
+        $this->assertSame('https://good.example', $simple->header('Access-Control-Allow-Origin'));
+
+        $disallowed = $app->dispatch($this->request('GET', '/api/x', ['Origin' => 'https://evil.example']));
+        $this->assertSame(200, $disallowed->status());
+        $this->assertNull($disallowed->header('Access-Control-Allow-Origin'));
     }
 }
