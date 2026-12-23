@@ -19,5 +19,13 @@ $app->setViewPath(dirname(__DIR__) . '/views');
 // Load routes
 require dirname(__DIR__) . '/routes/web.php';
 
+// CLI: list registered routes (php public/index.php routes)
+if (($argv[1] ?? '') === 'routes') {
+    foreach ($app->routes() as $route) {
+        printf("%-30s %-32s %s\n", implode('|', $route->methods), $route->pattern, $route->name ?? '');
+    }
+    exit(0);
+}
+
 // Run the app
 $app->run(Request::fromGlobals());

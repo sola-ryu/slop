@@ -11,9 +11,9 @@ use Slop\Response;
 
 class AppTest extends TestCase
 {
-    private function request(string $method = 'GET', string $path = '/'): Request
+    private function request(string $method = 'GET', string $path = '/', array $headers = []): Request
     {
-        return new Request($method, $path);
+        return new Request($method, $path, headers: $headers);
     }
 
     public function testArrayResultBecomesJson(): void
@@ -106,6 +106,33 @@ class AppTest extends TestCase
         $this->assertSame('kaboom', $body['message']);
         $this->assertSame('RuntimeException', $body['exception']);
         $this->assertArrayHasKey('trace', $body);
+    }
+
+    public function testDebugModeRendersHtmlPageForBrowsers(): void
+    {
+        $app = new App();
+        $app->config()->set('debug', true);
+        $app->get('/boom', function () {
+            throw new \RuntimeException('kaboom');
+        });
+
+        $res = $app->dispatch($this->request('GET', '/boom', ['Accept' => 'text/html']));
+        $this->assertSame(500, $res->status());
+        $this->assertStringContainsString('text/html', (string) $res->header('Content-Type'));
+        $this->assertStringContainsString('RuntimeException', $res->body());
+        $this->assertStringContainsString('kaboom', $res->body());
+        $this->assertStringContainsString('<pre>', $res->body());
+    }
+
+    public function testProductionNeverLeaksExceptionDetails(): void
+    {
+        $app = new App();
+        $app->get('/boom', function () {
+            throw new \RuntimeException('kaboom');
+        });
+
+        $res = $app->dispatch($this->request('GET', '/boom', ['Accept' => 'text/html']));
+        $this->assertStringNotContainsString('kaboom', $res->body());
     }
 
     public function testHttpExceptionRendersOwnStatus(): void

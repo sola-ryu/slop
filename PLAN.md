@@ -91,7 +91,7 @@ middleware, no config, no views, no DB.
   optional — flag it, don't build it unless wanted.
 - **CORS**: small middleware (header set + preflight), ~20 lines.
 
-## Phase 6 — DX and polish
+## Phase 6 — DX and polish ✅
 
 - **Debug**: rich exception page in debug mode (trace, request dump);
   keep the JSON 500 for APIs (`Accept` sniff or path prefix).

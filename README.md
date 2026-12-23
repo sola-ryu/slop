@@ -16,6 +16,8 @@ A delightfully simple recursive microframework.
 composer install
 composer serve
 # → http://localhost:8000
+
+php public/index.php routes   # list registered routes
 ```
 
 ## Usage
@@ -46,9 +48,6 @@ $app->get('/admin', $handler)->addMiddleware($authMiddleware);
 // Controllers: fresh instance per request; constructor gets the container
 // when it has required parameters
 $app->get('/users', [UserController::class, 'index']);
-
-// Services
-$app->container()->set('db', fn ($c) => new Db($c->get('config')->get('db.dsn')));
 
 // Views: templates in views/, optional layout, e() escapes output
 $app->setViewPath(__DIR__ . '/../views');
@@ -107,8 +106,10 @@ return Response::redirect('/dashboard')
 - JSON / HTML / text responses
 - Automatic JSON body parsing; file uploads, cookies, raw body, `_method` override
 - Config loading (PHP / JSON / INI) with dot-notation access
-- `HttpException` mapping + debug mode (generic 500s in production)
+- `HttpException` mapping + debug mode: HTML exception page for browsers,
+  JSON details for APIs; production 500s stay generic
 - 405 with `Allow` header, HEAD handled as bodyless GET
+- Route listing CLI: `php public/index.php routes`
 - Zero runtime dependencies
 
 ## Philosophy

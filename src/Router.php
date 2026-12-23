@@ -21,6 +21,9 @@ class Router
     /** @var array<string, Route> Named routes, by name. */
     private array $named = [];
 
+    /** @var Route[] All routes, in registration order. */
+    private array $all = [];
+
     /**
      * @param string|string[] $methods HTTP method(s), e.g. 'GET' or ['GET', 'POST'].
      */
@@ -41,7 +44,15 @@ class Router
             $this->named[$name] = $route;
         }
 
+        $this->all[] = $route;
+
         return $route;
+    }
+
+    /** @return Route[] Registered routes, in registration order. */
+    public function all(): array
+    {
+        return $this->all;
     }
 
     /**

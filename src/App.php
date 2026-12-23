@@ -70,6 +70,12 @@ class App
         return $this->router->url($name, $params);
     }
 
+    /** @return Route[] Registered routes, in registration order. */
+    public function routes(): array
+    {
+        return $this->router->all();
+    }
+
     /** Load config files from a directory or a single file. */
     public function loadConfig(string $path): self
     {
@@ -169,7 +175,7 @@ class App
         try {
             $response = $this->pipeline($layers, $core)($request);
         } catch (\Throwable $e) {
-            $response = $this->renderException($e);
+            $response = $this->renderException($e, $request);
         }
 
         // HEAD responses carry headers only, never a body.
@@ -257,28 +263,68 @@ class App
     }
 
     /**
-     * HttpExceptions render with their own status; anything else is a 500.
-     * With config debug=true the 500 carries message, file and trace;
-     * in production it stays generic.
+     * HttpExceptions render with their own status. Everything else is a 500:
+     * generic in production; with config debug=true it carries message, file
+     * and trace — as an HTML page for browsers (Accept: text/html) and as
+     * JSON otherwise.
      */
-    private function renderException(\Throwable $e): Response
+    private function renderException(\Throwable $e, Request $request): Response
     {
         if ($e instanceof HttpException) {
             return Response::json(['error' => $e->getMessage(), 'slop' => true], $e->status());
         }
 
-        $payload = [
-            'error' => 'Internal Server Error',
-            'slop' => true,
-        ];
-
-        if ($this->config->get('debug', false)) {
-            $payload['message'] = $e->getMessage();
-            $payload['exception'] = $e::class;
-            $payload['file'] = $e->getFile() . ':' . $e->getLine();
-            $payload['trace'] = $e->getTraceAsString();
+        if (!$this->config->get('debug', false)) {
+            return Response::json(['error' => 'Internal Server Error', 'slop' => true], 500);
         }
 
-        return Response::json($payload, 500);
+        if (str_contains((string) $request->header('Accept', ''), 'text/html')) {
+            return Response::html($this->debugPage($e, $request), 500);
+        }
+
+        return Response::json([
+            'error' => 'Internal Server Error',
+            'message' => $e->getMessage(),
+            'exception' => $e::class,
+            'file' => $e->getFile() . ':' . $e->getLine(),
+            'trace' => $e->getTraceAsString(),
+            'slop' => true,
+        ], 500);
+    }
+
+    private function debugPage(\Throwable $e, Request $request): string
+    {
+        $class = e($e::class);
+        $message = e($e->getMessage());
+        $where = e($e->getFile() . ':' . $e->getLine());
+        $trace = e($e->getTraceAsString());
+        $method = e($request->method());
+        $path = e($request->path());
+
+        return <<<HTML
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>SLOP debug: {$class}</title>
+<style>
+    body { font-family: system-ui, sans-serif; max-width: 900px; margin: 2rem auto; padding: 0 1rem; color: #1a1a1a; background: #fafafa; }
+    h1 { color: #b00020; font-size: 1.4rem; }
+    h2 { font-size: 1.1rem; margin-top: 1.5rem; }
+    .meta { color: #666; }
+    pre { background: #fff; border: 1px solid #ddd; border-radius: 6px; padding: 1rem; overflow-x: auto; font-size: 0.85rem; white-space: pre-wrap; }
+    code { background: #eee; padding: 0.1em 0.3em; border-radius: 4px; }
+</style>
+</head>
+<body>
+<h1>{$class}</h1>
+<p class="meta">{$method} {$path} — thrown at <code>{$where}</code></p>
+<h2>Message</h2>
+<pre>{$message}</pre>
+<h2>Trace</h2>
+<pre>{$trace}</pre>
+</body>
+</html>
+HTML;
     }
 }

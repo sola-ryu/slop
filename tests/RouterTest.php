@@ -181,4 +181,18 @@ class RouterTest extends TestCase
         $this->assertNotNull($router->match('HEAD', '/x'));
         $this->assertNull($router->match('HEAD', '/other'));
     }
+
+    public function testAllReturnsRoutesInRegistrationOrder(): void
+    {
+        $router = $this->router();
+        $router->add('GET', '/a', fn () => 'a');
+        $router->add(['GET', 'POST'], '/b', fn () => 'b');
+        $router->add('GET', '/c/{id}', fn () => 'c');
+
+        $routes = $router->all();
+        $this->assertCount(3, $routes, 'multi-method routes appear once');
+        $this->assertSame('/a', $routes[0]->pattern);
+        $this->assertSame('/b', $routes[1]->pattern);
+        $this->assertSame('/c/{id}', $routes[2]->pattern);
+    }
 }
